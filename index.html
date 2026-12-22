@@ -2,7 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#1e3a5f" />
   <title>King Kong Banana</title>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style>
@@ -10,141 +14,218 @@
     html, body {
       margin: 0;
       padding: 0;
-      min-height: 100%;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      position: fixed;
+      inset: 0;
+      overscroll-behavior: none;
+      user-select: none;
+      -webkit-user-select: none;
+      background: #1e3a5f;
+    }
+    #appRoot {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+      background: #1e3a5f;
     }
     canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
       touch-action: none;
       display: block;
     }
+    #hudBar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 20;
+      padding-top: max(10px, env(safe-area-inset-top));
+      padding-left: max(10px, env(safe-area-inset-left));
+      padding-right: max(10px, env(safe-area-inset-right));
+      pointer-events: none;
+    }
+    .hud-glass {
+      pointer-events: auto;
+      background: rgba(15, 23, 42, 0.56);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #f8fafc;
+      box-shadow: 0 6px 22px rgba(0, 0, 0, 0.22);
+    }
+    .hud-btn {
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #f8fafc;
+    }
+    .hud-btn:hover {
+      background: rgba(255, 255, 255, 0.22);
+    }
+    #overlay {
+      padding-top: max(16px, env(safe-area-inset-top));
+      padding-bottom: max(16px, env(safe-area-inset-bottom));
+      padding-left: max(16px, env(safe-area-inset-left));
+      padding-right: max(16px, env(safe-area-inset-right));
+    }
     .tabular-nums { font-variant-numeric: tabular-nums; }
+    /* Compact overlay tweaks for short landscape phones */
+    @media (max-height: 460px) {
+      .ov-title { font-size: 1.75rem !important; margin-bottom: 0.25rem !important; }
+      .ov-sub { font-size: 0.75rem !important; margin-bottom: 0.65rem !important; }
+      .ov-gap { margin-bottom: 0.6rem !important; }
+      .ov-badge { margin-bottom: 0.35rem !important; padding-top: 0.15rem !important; padding-bottom: 0.15rem !important; }
+      .ov-legend { display: none !important; }
+      .ov-hint { margin-top: 0.5rem !important; }
+    }
   </style>
 </head>
-<body class="bg-[var(--background)] text-[var(--foreground)] antialiased">
-  <div class="w-full max-w-[920px] mx-auto px-3 py-3 sm:px-5 sm:py-4 flex flex-col gap-3">
-    <!-- Top HUD -->
-    <div class="flex flex-wrap items-center justify-between gap-2 bg-[var(--card)] border border-[var(--border)] rounded-xl px-3 py-2.5 sm:px-4">
-      <div class="flex items-center gap-4 sm:gap-6 min-w-0">
-        <div>
-          <div class="text-xs uppercase tracking-wider text-[var(--muted-foreground)] leading-none mb-1">Score</div>
-          <div id="hudScore" class="font-mono font-bold text-base sm:text-lg tabular-nums leading-none">0</div>
+<body class="antialiased">
+  <div id="appRoot">
+    <!-- Full-Screen Game Canvas -->
+    <canvas id="gameCanvas" class="cursor-ns-resize"></canvas>
+
+    <!-- Floating Translucent Top HUD -->
+    <div id="hudBar" class="flex items-start justify-between gap-2">
+      <!-- Stats Cluster -->
+      <div class="hud-glass flex items-center gap-3 sm:gap-5 rounded-2xl px-3 py-1.5 sm:px-4 sm:py-2 min-w-0">
+        <div class="min-w-0">
+          <div class="text-[11px] sm:text-xs uppercase tracking-wider text-amber-200/80 leading-none mb-0.5 font-semibold">Score</div>
+          <div id="hudScore" class="font-mono font-bold text-sm sm:text-lg tabular-nums leading-none text-white">0</div>
         </div>
-        <div>
-          <div class="text-xs uppercase tracking-wider text-[var(--muted-foreground)] leading-none mb-1">Best</div>
-          <div id="hudBest" class="font-mono font-semibold text-base sm:text-lg tabular-nums leading-none text-[var(--muted-foreground)]">0</div>
+        <div class="min-w-0">
+          <div class="text-[11px] sm:text-xs uppercase tracking-wider text-white/60 leading-none mb-0.5 font-semibold">Best</div>
+          <div id="hudBest" class="font-mono font-semibold text-sm sm:text-lg tabular-nums leading-none text-white/85">0</div>
         </div>
-        <div>
-          <div id="hudMeterLabel" class="text-xs uppercase tracking-wider text-[var(--muted-foreground)] leading-none mb-1">Fuel</div>
-          <div class="flex items-center gap-2">
-            <div id="hudFuelWrap" class="w-20 sm:w-28 h-2.5 rounded-full overflow-hidden border border-[var(--border)]" style="background: color-mix(in srgb, var(--border) 60%, transparent);">
+        <div class="min-w-0">
+          <div id="hudMeterLabel" class="text-[11px] sm:text-xs uppercase tracking-wider text-white/65 leading-none mb-0.5 font-semibold">Fuel</div>
+          <div class="flex items-center gap-1.5">
+            <div id="hudFuelWrap" class="w-14 sm:w-28 h-2.5 rounded-full overflow-hidden border border-white/25" style="background: rgba(255,255,255,0.14);">
               <div id="hudFuelFill" class="h-full rounded-full transition-[width] duration-75" style="width:100%; background: linear-gradient(90deg, #f97316, #facc15);"></div>
             </div>
-            <div id="hudTimer" class="hidden font-mono font-bold text-base sm:text-lg tabular-nums leading-none">60.0s</div>
+            <div id="hudTimer" class="hidden font-mono font-bold text-sm sm:text-lg tabular-nums leading-none text-white">60.0s</div>
           </div>
         </div>
-      </div>
-
-      <div class="flex items-center gap-2">
-        <span id="hudCombo" class="hidden px-2 py-1 rounded-full text-xs font-bold font-mono tabular-nums" style="background: rgba(249,115,22,0.18); color: #f97316; border: 1px solid rgba(249,115,22,0.4);">x1</span>
-        <span id="hudBananas" class="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-semibold font-mono tabular-nums bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)]">
+        <span id="hudCombo" class="hidden px-2 py-0.5 rounded-full text-xs font-bold font-mono tabular-nums whitespace-nowrap" style="background: rgba(249,115,22,0.28); color: #fde047; border: 1px solid rgba(250,204,21,0.5);">x1</span>
+        <span id="hudBananas" class="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold font-mono tabular-nums bg-white/15 border border-white/20 text-white whitespace-nowrap">
           🍌 0
         </span>
-        <button id="btnPause" type="button" title="Pause (P)"
-          class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:opacity-90 active:scale-95 transition">
-          Pause
+      </div>
+
+      <!-- Actions Cluster -->
+      <div class="hud-glass flex items-center gap-1.5 sm:gap-2 rounded-2xl p-1 sm:p-1.5 shrink-0">
+        <button id="btnPause" type="button" title="Pause (P)" aria-label="Pause"
+          class="hud-btn min-w-[34px] h-[34px] sm:h-auto sm:px-3 sm:py-1.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 active:scale-95 transition">
+          <span id="pauseIcon" aria-hidden="true">⏸</span>
+          <span id="pauseLabel" class="hidden sm:inline">Pause</span>
         </button>
-        <button id="btnMute" type="button" title="Toggle Sound (M)"
-          class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:opacity-90 active:scale-95 transition">
-          SFX: On
+        <button id="btnMute" type="button" title="Toggle Sound (M)" aria-label="Toggle Sound"
+          class="hud-btn min-w-[34px] h-[34px] sm:h-auto sm:px-3 sm:py-1.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 active:scale-95 transition">
+          <span id="muteIcon" aria-hidden="true">🔊</span>
+          <span id="muteLabel" class="hidden sm:inline">SFX: On</span>
+        </button>
+        <button id="btnFullscreen" type="button" title="Toggle Fullscreen (F)" aria-label="Toggle Fullscreen"
+          class="hud-btn min-w-[34px] h-[34px] sm:h-auto sm:px-3 sm:py-1.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 active:scale-95 transition">
+          <span id="fsIcon" aria-hidden="true">⛶</span>
+          <span id="fsLabel" class="hidden md:inline">Full</span>
         </button>
       </div>
     </div>
 
-    <!-- Game Viewport -->
-    <div class="relative w-full bg-[var(--card)] border border-[var(--border)] rounded-2xl overflow-hidden shadow-md">
-      <div class="relative w-full" style="aspect-ratio: 16 / 9;">
-        <canvas id="gameCanvas" class="w-full h-full cursor-ns-resize"></canvas>
+    <!-- Full-Screen Overlay -->
+    <div id="overlay" class="absolute inset-0 z-30 flex flex-col items-center justify-center text-center overflow-y-auto transition-opacity duration-150"
+         style="background: rgba(15, 23, 42, 0.48); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);">
+      <div class="w-full max-w-lg flex flex-col items-center px-3 py-2 my-auto">
+        <div id="overlayBadge" class="ov-badge inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold tracking-wider uppercase mb-2.5 border border-amber-300/40 text-amber-200"
+             style="background: rgba(250, 204, 21, 0.18);">
+          Retro Arcade Runner
+        </div>
+        <h1 id="overlayTitle" class="ov-title text-4xl sm:text-5xl md:text-6xl font-black tracking-tight mb-2.5 text-white"
+            style="text-shadow: 0 3px 16px rgba(0,0,0,0.45);">
+          King Kong Banana
+        </h1>
+        <p id="overlaySubtitle" class="ov-sub text-xs sm:text-sm md:text-base text-white/90 max-w-md mb-4 leading-relaxed font-medium"
+           style="text-shadow: 0 1px 6px rgba(0,0,0,0.35);">
+          Fly vertically through the looping jungle! Gobble bananas for fiery boosts &amp; points—dodge sneaky avocados or lose points.
+        </p>
 
-        <!-- Overlay -->
-        <div id="overlay" class="absolute inset-0 flex flex-col items-center justify-center p-4 sm:p-6 text-center transition-opacity duration-150"
-             style="background: color-mix(in srgb, var(--background) 62%, transparent); backdrop-filter: blur(5px);">
-          <div id="overlayBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold tracking-wider uppercase mb-2.5 border border-[var(--border)]"
-               style="background: rgba(250, 204, 21, 0.22); color: var(--foreground);">
-            Retro Arcade Runner
-          </div>
-          <h1 id="overlayTitle" class="text-3xl sm:text-5xl font-black tracking-tight mb-2"
-              style="text-shadow: 0 2px 10px rgba(0,0,0,0.22);">
-            King Kong Banana
-          </h1>
-          <p id="overlaySubtitle" class="text-xs sm:text-sm text-[var(--foreground)]/85 max-w-md mb-4 leading-relaxed font-medium">
-            Fly vertically through the looping jungle! Gobble bananas for fiery boosts &amp; points—dodge sneaky avocados or lose points.
-          </p>
-
-          <!-- Mode Selector -->
-          <div id="modeToggle" class="inline-flex p-1 rounded-xl bg-[var(--card)] border border-[var(--border)] mb-4 gap-1">
-            <button type="button" data-mode="endless"
-              class="mode-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold transition">
-              Endless Fuel
-            </button>
-            <button type="button" data-mode="rush"
-              class="mode-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold transition">
-              60s Rush
-            </button>
-          </div>
-
-          <!-- Stats on Game Over -->
-          <div id="overlayStats" class="hidden flex items-center gap-4 sm:gap-6 mb-4 px-4 py-2.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-xs">
-            <div>
-              <div class="text-[var(--muted-foreground)] mb-0.5">Score</div>
-              <div id="finalScore" class="font-mono font-bold text-base tabular-nums">0</div>
-            </div>
-            <div class="h-6 w-px bg-[var(--border)]"></div>
-            <div>
-              <div class="text-[var(--muted-foreground)] mb-0.5">Best</div>
-              <div id="finalBest" class="font-mono font-bold text-base tabular-nums">0</div>
-            </div>
-            <div class="h-6 w-px bg-[var(--border)]"></div>
-            <div>
-              <div class="text-[var(--muted-foreground)] mb-0.5">Bananas</div>
-              <div id="finalBananas" class="font-mono font-bold text-base tabular-nums">0</div>
-            </div>
-            <div class="h-6 w-px bg-[var(--border)]"></div>
-            <div>
-              <div class="text-[var(--muted-foreground)] mb-0.5">Avocados</div>
-              <div id="finalAvocados" class="font-mono font-bold text-base tabular-nums">0</div>
-            </div>
-          </div>
-
-          <button id="btnAction" type="button"
-            class="px-7 py-2.5 rounded-xl text-sm font-bold shadow-md hover:opacity-95 active:scale-95 transition"
-            style="background: linear-gradient(135deg, #f97316, #facc15); color: #1c1917;">
-            Start Flying
+        <!-- Mode Selector -->
+        <div id="modeToggle" class="ov-gap inline-flex p-1 rounded-xl border border-white/20 mb-4 gap-1"
+             style="background: rgba(15, 23, 42, 0.65);">
+          <button type="button" data-mode="endless"
+            class="mode-btn px-4 py-2 sm:py-1.5 rounded-lg text-xs font-semibold transition">
+            Endless Fuel
           </button>
+          <button type="button" data-mode="rush"
+            class="mode-btn px-4 py-2 sm:py-1.5 rounded-lg text-xs font-semibold transition">
+            60s Rush
+          </button>
+        </div>
 
-          <div id="overlayHint" class="mt-3.5 text-xs text-[var(--foreground)]/75 font-medium">
-            Move Up/Down: Mouse / Touch Drag / W–S / ↑–↓ &middot; Pause: P &middot; Mute: M
+        <!-- Stats on Game Over -->
+        <div id="overlayStats" class="ov-gap hidden flex-wrap justify-center items-center gap-4 sm:gap-6 mb-4 px-5 py-3 rounded-2xl border border-white/20 text-xs text-white"
+             style="background: rgba(15, 23, 42, 0.72);">
+          <div>
+            <div class="text-white/60 mb-0.5">Score</div>
+            <div id="finalScore" class="font-mono font-bold text-base sm:text-lg tabular-nums">0</div>
+          </div>
+          <div class="h-7 w-px bg-white/20"></div>
+          <div>
+            <div class="text-white/60 mb-0.5">Best</div>
+            <div id="finalBest" class="font-mono font-bold text-base sm:text-lg tabular-nums text-amber-300">0</div>
+          </div>
+          <div class="h-7 w-px bg-white/20"></div>
+          <div>
+            <div class="text-white/60 mb-0.5">Bananas</div>
+            <div id="finalBananas" class="font-mono font-bold text-base sm:text-lg tabular-nums">0</div>
+          </div>
+          <div class="h-7 w-px bg-white/20"></div>
+          <div>
+            <div class="text-white/60 mb-0.5">Avocados</div>
+            <div id="finalAvocados" class="font-mono font-bold text-base sm:text-lg tabular-nums">0</div>
           </div>
         </div>
-      </div>
-    </div>
 
-    <!-- Bottom Legend -->
-    <div class="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-xs text-[var(--muted-foreground)] px-1">
-      <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:#facc15; border:1px solid #854d0e;"></span>Banana: +100, Fire Boost &amp; Fuel</span>
-      <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:#f97316; border:1px solid #7c2d12;"></span>Golden Bunch: +300 &amp; Inferno</span>
-      <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:#65a30d; border:1px solid #365314;"></span>Avocado: -75 Points</span>
+        <button id="btnAction" type="button"
+          class="px-8 py-3 rounded-2xl text-sm sm:text-base font-extrabold shadow-lg hover:brightness-105 active:scale-95 transition"
+          style="background: linear-gradient(135deg, #f97316, #facc15); color: #1c1917;">
+          Start Flying
+        </button>
+
+        <!-- Compact Legend inside Overlay so gameplay stays 100% full-screen -->
+        <div class="ov-legend mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-xs text-white/85 px-3 py-2 rounded-xl border border-white/15"
+             style="background: rgba(15, 23, 42, 0.5);">
+          <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:#facc15; border:1px solid #854d0e;"></span>Banana: +100 &amp; Fire Boost</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:#f97316; border:1px solid #7c2d12;"></span>Bunch: +300 &amp; Inferno</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:#65a30d; border:1px solid #365314;"></span>Avocado: -75</span>
+        </div>
+
+        <div id="overlayHint" class="ov-hint mt-3 text-xs text-white/75 font-medium">
+          Move: Touch Drag / Mouse / W–S / ↑–↓ &middot; Fullscreen: F &middot; Pause: P &middot; Mute: M
+        </div>
+      </div>
     </div>
   </div>
 
   <script>
     (() => {
-      // Logical 16:9 playfield
-      const W = 960;
-      const H = 540;
-      const FLOOR_Y = H - 36;
-      const CEIL_Y = 34;
+      // Dynamic logical viewport (adapts cleanly to desktop, tablet & mobile)
+      const TILE_W = 960;
+      let W = 960;
+      let H = 540;
+      let FLOOR_Y = H - 36;
+      let CEIL_Y = 74;
 
       // DOM elements
       const canvas = document.getElementById('gameCanvas');
+      const hudBar = document.getElementById('hudBar');
       const ctx = canvas.getContext('2d');
       if (!ctx.roundRect) {
         ctx.roundRect = function (x, y, w, h, r) {
@@ -166,7 +247,14 @@
       const hudCombo = document.getElementById('hudCombo');
       const hudBananas = document.getElementById('hudBananas');
       const btnPause = document.getElementById('btnPause');
+      const pauseIcon = document.getElementById('pauseIcon');
+      const pauseLabel = document.getElementById('pauseLabel');
       const btnMute = document.getElementById('btnMute');
+      const muteIcon = document.getElementById('muteIcon');
+      const muteLabel = document.getElementById('muteLabel');
+      const btnFullscreen = document.getElementById('btnFullscreen');
+      const fsIcon = document.getElementById('fsIcon');
+      const fsLabel = document.getElementById('fsLabel');
       const overlay = document.getElementById('overlay');
       const overlayBadge = document.getElementById('overlayBadge');
       const overlayTitle = document.getElementById('overlayTitle');
@@ -356,25 +444,97 @@
 
       function resizeCanvas() {
         const rect = canvas.getBoundingClientRect();
+        const cw = Math.max(1, rect.width);
+        const ch = Math.max(1, rect.height);
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const tw = Math.max(1, Math.round(rect.width * dpr));
-        const th = Math.max(1, Math.round(rect.height * dpr));
+        const tw = Math.max(1, Math.round(cw * dpr));
+        const th = Math.max(1, Math.round(ch * dpr));
         if (canvas.width !== tw || canvas.height !== th) {
           canvas.width = tw;
           canvas.height = th;
         }
+
+        // Compute logical scale so sprites stay generously sized on every aspect ratio
+        let viewScale;
+        if (cw >= ch) {
+          // Landscape: desktop, ultrawide, landscape tablet/phone
+          viewScale = Math.min(ch / 540, cw / 760);
+        } else {
+          // Portrait: mobile & portrait tablet — ensure comfortable forward runway
+          viewScale = cw / 460;
+        }
+        viewScale = clamp(viewScale, 0.45, 3.0);
+
+        const nextW = cw / viewScale;
+        const nextH = ch / viewScale;
+
+        // Reserve space below the floating top HUD bar so Kong/fruit never hide under it
+        const hudRect = hudBar.getBoundingClientRect();
+        const hudClearPx = Math.max(54, hudRect.bottom - rect.top + 8);
+        const nextCeil = clamp(hudClearPx / viewScale, 42, nextH * 0.28);
+        const nextFloor = nextH - clamp(nextH * 0.065, 30, 44);
+
+        W = nextW;
+        H = nextH;
+        CEIL_Y = nextCeil;
+        FLOOR_Y = nextFloor;
+
+        // Position Kong with comfortable left margin and forward reaction room
+        kong.x = Math.round(clamp(W * 0.19, 76, 185));
+        kong.y = clamp(kong.y, CEIL_Y + 30, FLOOR_Y - 30);
+        kong.targetY = clamp(kong.targetY, CEIL_Y + 30, FLOOR_Y - 30);
+
+        // Clamp existing items into the new lane on rotation/resize
+        for (const it of items) {
+          it.y = clamp(it.y, CEIL_Y + 38, FLOOR_Y - 38);
+        }
       }
       window.addEventListener('resize', () => { resizeCanvas(); render(); });
+      window.addEventListener('orientationchange', () => {
+        setTimeout(() => { resizeCanvas(); render(); }, 120);
+      });
+
+      function updateFullscreenUI() {
+        const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+        fsIcon.textContent = isFs ? '🗗' : '⛶';
+        fsLabel.textContent = isFs ? 'Exit' : 'Full';
+      }
+      function toggleFullscreen() {
+        const doc = document;
+        const el = document.documentElement;
+        const isFs = !!(doc.fullscreenElement || doc.webkitFullscreenElement);
+        try {
+          if (!isFs) {
+            const req = el.requestFullscreen || el.webkitRequestFullscreen;
+            if (req) {
+              const p = req.call(el);
+              if (p && typeof p.catch === 'function') p.catch(() => {});
+            }
+          } else {
+            const exit = doc.exitFullscreen || doc.webkitExitFullscreen;
+            if (exit) {
+              const p = exit.call(doc);
+              if (p && typeof p.catch === 'function') p.catch(() => {});
+            }
+          }
+        } catch (_) {}
+      }
+      document.addEventListener('fullscreenchange', () => { updateFullscreenUI(); resizeCanvas(); render(); });
+      document.addEventListener('webkitfullscreenchange', () => { updateFullscreenUI(); resizeCanvas(); render(); });
+      // Hide fullscreen button if browser doesn't support Fullscreen API at all (e.g. older iPhone Safari)
+      if (!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen)) {
+        btnFullscreen.classList.add('hidden');
+      }
 
       function updateModeUI() {
         modeBtns.forEach(btn => {
           const active = btn.dataset.mode === mode;
           if (active) {
-            btn.style.background = 'var(--primary)';
-            btn.style.color = 'var(--primary-foreground)';
+            btn.style.background = 'linear-gradient(135deg, #f97316, #facc15)';
+            btn.style.color = '#1c1917';
           } else {
             btn.style.background = 'transparent';
-            btn.style.color = 'var(--muted-foreground)';
+            btn.style.color = 'rgba(255, 255, 255, 0.78)';
           }
         });
         hudBest.textContent = bestScores[mode].toLocaleString();
@@ -384,13 +544,15 @@
         hudScore.textContent = score.toLocaleString();
         hudBest.textContent = bestScores[mode].toLocaleString();
         hudBananas.textContent = `🍌 ${bananasEaten}`;
-        btnMute.textContent = muted ? 'SFX: Off' : 'SFX: On';
-        btnPause.textContent = state === 'paused' ? 'Resume' : 'Pause';
+        muteIcon.textContent = muted ? '🔇' : '🔊';
+        muteLabel.textContent = muted ? 'Off' : 'SFX';
+        pauseIcon.textContent = state === 'paused' ? '▶' : '⏸';
+        pauseLabel.textContent = state === 'paused' ? 'Resume' : 'Pause';
 
         if (combo >= 2 && state === 'playing') {
           hudCombo.classList.remove('hidden');
           const mult = Math.min(4, 1 + Math.floor(combo / 3));
-          hudCombo.textContent = `${combo}x · ${mult}x PTS`;
+          hudCombo.textContent = `${combo}x · ${mult}x`;
         } else {
           hudCombo.classList.add('hidden');
         }
@@ -412,7 +574,7 @@
           hudFuelWrap.classList.add('hidden');
           hudTimer.classList.remove('hidden');
           hudTimer.textContent = `${Math.max(0, timeLeft).toFixed(1)}s`;
-          hudTimer.style.color = timeLeft <= 10 ? '#ef4444' : '';
+          hudTimer.style.color = timeLeft <= 10 ? '#f87171' : '#ffffff';
         }
       }
 
@@ -434,7 +596,7 @@
           overlayTitle.textContent = 'King Kong Banana';
           overlaySubtitle.textContent = 'Fly vertically through the looping jungle! Gobble bananas for fiery boosts & points—dodge sneaky avocados or lose points.';
           btnAction.textContent = 'Start Flying';
-          overlayHint.textContent = 'Move Up/Down: Mouse / Touch Drag / W–S / ↑–↓ · Pause: P · Mute: M';
+          overlayHint.textContent = 'Move: Touch Drag / Mouse / W–S / ↑–↓ · Fullscreen: F · Pause: P · Mute: M';
         } else if (kind === 'paused') {
           overlayBadge.textContent = 'Paused';
           overlayTitle.textContent = 'Catch Your Breath';
@@ -637,9 +799,10 @@
         items = [];
         particles = [];
         popups = [];
-        kong.y = H / 2;
+        const midY = (CEIL_Y + FLOOR_Y) / 2;
+        kong.y = midY;
         kong.vy = 0;
-        kong.targetY = H / 2;
+        kong.targetY = midY;
         kong.fireTimer = 0;
         kong.firePower = 0;
         kong.chompTimer = 0;
@@ -647,10 +810,11 @@
         spawnTimer = 0.25;
         clusterCooldown = 0.25;
         // Pre-populate first tasty banana line right ahead!
+        const firstX = Math.max(kong.x + 190, W * 0.48);
         for (let i = 0; i < 3; i++) {
-          items.push({ x: 470 + i * 86, y: H / 2 + (i - 1) * -28, type: 'banana', r: 22, phase: i * 0.7, rot: 0 });
+          items.push({ x: firstX + i * 82, y: clamp(midY + (i - 1) * -28, CEIL_Y + 42, FLOOR_Y - 42), type: 'banana', r: 22, phase: i * 0.7, rot: 0 });
         }
-        items.push({ x: 640, y: H / 2 + 108, type: 'avocado', r: 23, phase: 1.2, rot: 0 });
+        items.push({ x: firstX + 160, y: clamp(midY + 104, CEIL_Y + 42, FLOOR_Y - 42), type: 'avocado', r: 23, phase: 1.2, rot: 0 });
         state = 'playing';
         setOverlay(null);
         updateHud();
