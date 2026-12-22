@@ -1,0 +1,1634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>King Kong Banana</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+    }
+    canvas {
+      touch-action: none;
+      display: block;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased">
+  <div class="w-full max-w-[920px] mx-auto px-3 py-3 sm:px-5 sm:py-4 flex flex-col gap-3">
+    <!-- Top HUD -->
+    <div class="flex flex-wrap items-center justify-between gap-2 bg-[var(--card)] border border-[var(--border)] rounded-xl px-3 py-2.5 sm:px-4">
+      <div class="flex items-center gap-4 sm:gap-6 min-w-0">
+        <div>
+          <div class="text-xs uppercase tracking-wider text-[var(--muted-foreground)] leading-none mb-1">Score</div>
+          <div id="hudScore" class="font-mono font-bold text-base sm:text-lg tabular-nums leading-none">0</div>
+        </div>
+        <div>
+          <div class="text-xs uppercase tracking-wider text-[var(--muted-foreground)] leading-none mb-1">Best</div>
+          <div id="hudBest" class="font-mono font-semibold text-base sm:text-lg tabular-nums leading-none text-[var(--muted-foreground)]">0</div>
+        </div>
+        <div>
+          <div id="hudMeterLabel" class="text-xs uppercase tracking-wider text-[var(--muted-foreground)] leading-none mb-1">Fuel</div>
+          <div class="flex items-center gap-2">
+            <div id="hudFuelWrap" class="w-20 sm:w-28 h-2.5 rounded-full overflow-hidden border border-[var(--border)]" style="background: color-mix(in srgb, var(--border) 60%, transparent);">
+              <div id="hudFuelFill" class="h-full rounded-full transition-[width] duration-75" style="width:100%; background: linear-gradient(90deg, #f97316, #facc15);"></div>
+            </div>
+            <div id="hudTimer" class="hidden font-mono font-bold text-base sm:text-lg tabular-nums leading-none">60.0s</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <span id="hudCombo" class="hidden px-2 py-1 rounded-full text-xs font-bold font-mono tabular-nums" style="background: rgba(249,115,22,0.18); color: #f97316; border: 1px solid rgba(249,115,22,0.4);">x1</span>
+        <span id="hudBananas" class="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-semibold font-mono tabular-nums bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)]">
+          🍌 0
+        </span>
+        <button id="btnPause" type="button" title="Pause (P)"
+          class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:opacity-90 active:scale-95 transition">
+          Pause
+        </button>
+        <button id="btnMute" type="button" title="Toggle Sound (M)"
+          class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:opacity-90 active:scale-95 transition">
+          SFX: On
+        </button>
+      </div>
+    </div>
+
+    <!-- Game Viewport -->
+    <div class="relative w-full bg-[var(--card)] border border-[var(--border)] rounded-2xl overflow-hidden shadow-md">
+      <div class="relative w-full" style="aspect-ratio: 16 / 9;">
+        <canvas id="gameCanvas" class="w-full h-full cursor-ns-resize"></canvas>
+
+        <!-- Overlay -->
+        <div id="overlay" class="absolute inset-0 flex flex-col items-center justify-center p-4 sm:p-6 text-center transition-opacity duration-150"
+             style="background: color-mix(in srgb, var(--background) 62%, transparent); backdrop-filter: blur(5px);">
+          <div id="overlayBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold tracking-wider uppercase mb-2.5 border border-[var(--border)]"
+               style="background: rgba(250, 204, 21, 0.22); color: var(--foreground);">
+            Retro Arcade Runner
+          </div>
+          <h1 id="overlayTitle" class="text-3xl sm:text-5xl font-black tracking-tight mb-2"
+              style="text-shadow: 0 2px 10px rgba(0,0,0,0.22);">
+            King Kong Banana
+          </h1>
+          <p id="overlaySubtitle" class="text-xs sm:text-sm text-[var(--foreground)]/85 max-w-md mb-4 leading-relaxed font-medium">
+            Fly vertically through the looping jungle! Gobble bananas for fiery boosts &amp; points—dodge sneaky avocados or lose points.
+          </p>
+
+          <!-- Mode Selector -->
+          <div id="modeToggle" class="inline-flex p-1 rounded-xl bg-[var(--card)] border border-[var(--border)] mb-4 gap-1">
+            <button type="button" data-mode="endless"
+              class="mode-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold transition">
+              Endless Fuel
+            </button>
+            <button type="button" data-mode="rush"
+              class="mode-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold transition">
+              60s Rush
+            </button>
+          </div>
+
+          <!-- Stats on Game Over -->
+          <div id="overlayStats" class="hidden flex items-center gap-4 sm:gap-6 mb-4 px-4 py-2.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-xs">
+            <div>
+              <div class="text-[var(--muted-foreground)] mb-0.5">Score</div>
+              <div id="finalScore" class="font-mono font-bold text-base tabular-nums">0</div>
+            </div>
+            <div class="h-6 w-px bg-[var(--border)]"></div>
+            <div>
+              <div class="text-[var(--muted-foreground)] mb-0.5">Best</div>
+              <div id="finalBest" class="font-mono font-bold text-base tabular-nums">0</div>
+            </div>
+            <div class="h-6 w-px bg-[var(--border)]"></div>
+            <div>
+              <div class="text-[var(--muted-foreground)] mb-0.5">Bananas</div>
+              <div id="finalBananas" class="font-mono font-bold text-base tabular-nums">0</div>
+            </div>
+            <div class="h-6 w-px bg-[var(--border)]"></div>
+            <div>
+              <div class="text-[var(--muted-foreground)] mb-0.5">Avocados</div>
+              <div id="finalAvocados" class="font-mono font-bold text-base tabular-nums">0</div>
+            </div>
+          </div>
+
+          <button id="btnAction" type="button"
+            class="px-7 py-2.5 rounded-xl text-sm font-bold shadow-md hover:opacity-95 active:scale-95 transition"
+            style="background: linear-gradient(135deg, #f97316, #facc15); color: #1c1917;">
+            Start Flying
+          </button>
+
+          <div id="overlayHint" class="mt-3.5 text-xs text-[var(--foreground)]/75 font-medium">
+            Move Up/Down: Mouse / Touch Drag / W–S / ↑–↓ &middot; Pause: P &middot; Mute: M
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Legend -->
+    <div class="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-xs text-[var(--muted-foreground)] px-1">
+      <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:#facc15; border:1px solid #854d0e;"></span>Banana: +100, Fire Boost &amp; Fuel</span>
+      <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:#f97316; border:1px solid #7c2d12;"></span>Golden Bunch: +300 &amp; Inferno</span>
+      <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:#65a30d; border:1px solid #365314;"></span>Avocado: -75 Points</span>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // Logical 16:9 playfield
+      const W = 960;
+      const H = 540;
+      const FLOOR_Y = H - 36;
+      const CEIL_Y = 34;
+
+      // DOM elements
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+      if (!ctx.roundRect) {
+        ctx.roundRect = function (x, y, w, h, r) {
+          const rr = Math.min(r, w / 2, h / 2);
+          this.moveTo(x + rr, y);
+          this.arcTo(x + w, y, x + w, y + h, rr);
+          this.arcTo(x + w, y + h, x, y + h, rr);
+          this.arcTo(x, y + h, x, y, rr);
+          this.arcTo(x, y, x + w, y, rr);
+          this.closePath();
+        };
+      }
+      const hudScore = document.getElementById('hudScore');
+      const hudBest = document.getElementById('hudBest');
+      const hudMeterLabel = document.getElementById('hudMeterLabel');
+      const hudFuelWrap = document.getElementById('hudFuelWrap');
+      const hudFuelFill = document.getElementById('hudFuelFill');
+      const hudTimer = document.getElementById('hudTimer');
+      const hudCombo = document.getElementById('hudCombo');
+      const hudBananas = document.getElementById('hudBananas');
+      const btnPause = document.getElementById('btnPause');
+      const btnMute = document.getElementById('btnMute');
+      const overlay = document.getElementById('overlay');
+      const overlayBadge = document.getElementById('overlayBadge');
+      const overlayTitle = document.getElementById('overlayTitle');
+      const overlaySubtitle = document.getElementById('overlaySubtitle');
+      const modeToggle = document.getElementById('modeToggle');
+      const modeBtns = Array.from(document.querySelectorAll('.mode-btn'));
+      const overlayStats = document.getElementById('overlayStats');
+      const finalScore = document.getElementById('finalScore');
+      const finalBest = document.getElementById('finalBest');
+      const finalBananas = document.getElementById('finalBananas');
+      const finalAvocados = document.getElementById('finalAvocados');
+      const btnAction = document.getElementById('btnAction');
+      const overlayHint = document.getElementById('overlayHint');
+
+      // Persistent storage
+      const BEST_PREFIX = 'kkb_best_v1_';
+      const MUTE_KEY = 'kkb_mute_v1';
+      let mode = 'endless'; // 'endless' | 'rush'
+      let muted = false;
+      let bestScores = { endless: 0, rush: 0 };
+      try {
+        bestScores.endless = parseInt(localStorage.getItem(BEST_PREFIX + 'endless') || '0', 10) || 0;
+        bestScores.rush = parseInt(localStorage.getItem(BEST_PREFIX + 'rush') || '0', 10) || 0;
+        muted = localStorage.getItem(MUTE_KEY) === '1';
+      } catch (_) {}
+
+      // Audio synthesizer
+      let audioCtx = null;
+      function unlockAudio() {
+        if (muted) return;
+        try {
+          if (!audioCtx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) audioCtx = new AC();
+          }
+          if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+        } catch (_) {}
+      }
+      function playTone(freq, dur = 0.09, type = 'triangle', vol = 0.1, endFreq = null) {
+        if (muted || !audioCtx || audioCtx.state !== 'running') return;
+        const t = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, t);
+        if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, t + dur);
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.linearRampToValueAtTime(vol, t + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(t);
+        osc.stop(t + dur + 0.015);
+      }
+      function playFireNoise(dur = 0.22, vol = 0.07) {
+        if (muted || !audioCtx || audioCtx.state !== 'running') return;
+        const len = Math.floor(audioCtx.sampleRate * dur);
+        const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.4);
+        }
+        const src = audioCtx.createBufferSource();
+        src.buffer = buf;
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(950, audioCtx.currentTime);
+        filter.frequency.exponentialRampToValueAtTime(340, audioCtx.currentTime + dur);
+        filter.Q.value = 1.2;
+        const gain = audioCtx.createGain();
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(audioCtx.destination);
+        src.start();
+      }
+      function sfxBanana(combo, golden = false) {
+        const pitch = Math.min(2.0, 1 + combo * 0.06);
+        playTone(340 * pitch, 0.09, 'triangle', 0.12, 620 * pitch);
+        playFireNoise(golden ? 0.34 : 0.22, golden ? 0.10 : 0.065);
+        if (golden) {
+          setTimeout(() => playTone(660, 0.1, 'triangle', 0.11, 880), 60);
+          setTimeout(() => playTone(880, 0.15, 'triangle', 0.12, 1175), 130);
+        }
+      }
+      function sfxAvocado() {
+        playTone(230, 0.16, 'sawtooth', 0.09, 105);
+        setTimeout(() => playTone(155, 0.18, 'square', 0.055, 82), 65);
+      }
+      function sfxNewBest() {
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+          setTimeout(() => playTone(f, 0.12, 'triangle', 0.09), i * 60);
+        });
+      }
+      function sfxGameOver() {
+        [320, 260, 200, 145].forEach((f, i) => {
+          setTimeout(() => playTone(f, 0.18, 'triangle', 0.09, f * 0.9), i * 100);
+        });
+      }
+
+      // Utilities
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      const rand = (lo, hi) => lo + Math.random() * (hi - lo);
+
+      // Game State
+      let state = 'title'; // 'title' | 'playing' | 'paused' | 'gameover'
+      let score = 0;
+      let bananasEaten = 0;
+      let avocadosEaten = 0;
+      let combo = 0;
+      let bestBrokenThisRun = false;
+      let fuel = 100; // Endless mode energy (0..100)
+      let timeLeft = 60; // Rush mode timer
+      let scrollX = 0;
+      let baseSpeed = 265;
+      let boostSpeed = 0;
+      let totalTime = 0;
+      let shake = 0;
+      let lastTime = 0;
+
+      // Kong entity
+      const kong = {
+        x: 168,
+        y: H / 2,
+        vy: 0,
+        targetY: H / 2,
+        fireTimer: 0,
+        firePower: 0, // 0..2.2 (scales flame size/intensity)
+        chompTimer: 0,
+        hurtTimer: 0,
+        scarfPhase: 0,
+      };
+
+      // World items & VFX
+      let items = []; // { x, y, type: 'banana'|'bunch'|'avocado', r, bob, phase, eaten }
+      let particles = []; // fire sparks, banana sparkles, avocado goo
+      let popups = []; // floating text
+      let windLines = [];
+      let spawnTimer = 0;
+      let clusterCooldown = 0;
+
+      // Pre-seed wind lines
+      for (let i = 0; i < 16; i++) {
+        windLines.push({
+          x: rand(0, W),
+          y: rand(CEIL_Y, FLOOR_Y),
+          len: rand(40, 120),
+          spd: rand(0.9, 1.5),
+          alpha: rand(0.12, 0.35),
+        });
+      }
+
+      // Static repeating sky/jungle decorations (seamless loop periods)
+      const CLOUDS = [
+        { x: 90,  y: 82,  s: 1.0 },
+        { x: 340, y: 118, s: 0.78 },
+        { x: 610, y: 74,  s: 1.15 },
+        { x: 870, y: 132, s: 0.85 },
+      ];
+      const CITY_BLOCKS = [
+        { x: 0,   w: 68, h: 155, spire: false },
+        { x: 80,  w: 54, h: 215, spire: true  },
+        { x: 148, w: 82, h: 135, spire: false },
+        { x: 245, w: 62, h: 185, spire: false },
+        { x: 325, w: 74, h: 255, spire: true  }, // Iconic Kong tower!
+        { x: 416, w: 58, h: 142, spire: false },
+        { x: 492, w: 78, h: 175, spire: false },
+        { x: 586, w: 52, h: 125, spire: false },
+        { x: 652, w: 70, h: 205, spire: true  },
+        { x: 740, w: 84, h: 145, spire: false },
+        { x: 842, w: 60, h: 192, spire: false },
+        { x: 916, w: 44, h: 130, spire: false },
+      ];
+      const PALMS = [
+        { x: 60,  h: 98,  lean: 14 },
+        { x: 210, h: 118, lean: -16 },
+        { x: 375, h: 88,  lean: 12 },
+        { x: 540, h: 124, lean: -10 },
+        { x: 710, h: 95,  lean: 18 },
+        { x: 880, h: 112, lean: -14 },
+      ];
+
+      // Controls
+      const keys = { up: false, down: false };
+      let pointerYActive = false;
+
+      function resizeCanvas() {
+        const rect = canvas.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const tw = Math.max(1, Math.round(rect.width * dpr));
+        const th = Math.max(1, Math.round(rect.height * dpr));
+        if (canvas.width !== tw || canvas.height !== th) {
+          canvas.width = tw;
+          canvas.height = th;
+        }
+      }
+      window.addEventListener('resize', () => { resizeCanvas(); render(); });
+
+      function updateModeUI() {
+        modeBtns.forEach(btn => {
+          const active = btn.dataset.mode === mode;
+          if (active) {
+            btn.style.background = 'var(--primary)';
+            btn.style.color = 'var(--primary-foreground)';
+          } else {
+            btn.style.background = 'transparent';
+            btn.style.color = 'var(--muted-foreground)';
+          }
+        });
+        hudBest.textContent = bestScores[mode].toLocaleString();
+      }
+
+      function updateHud() {
+        hudScore.textContent = score.toLocaleString();
+        hudBest.textContent = bestScores[mode].toLocaleString();
+        hudBananas.textContent = `🍌 ${bananasEaten}`;
+        btnMute.textContent = muted ? 'SFX: Off' : 'SFX: On';
+        btnPause.textContent = state === 'paused' ? 'Resume' : 'Pause';
+
+        if (combo >= 2 && state === 'playing') {
+          hudCombo.classList.remove('hidden');
+          const mult = Math.min(4, 1 + Math.floor(combo / 3));
+          hudCombo.textContent = `${combo}x · ${mult}x PTS`;
+        } else {
+          hudCombo.classList.add('hidden');
+        }
+
+        if (mode === 'endless') {
+          hudMeterLabel.textContent = 'Fuel';
+          hudFuelWrap.classList.remove('hidden');
+          hudTimer.classList.add('hidden');
+          hudFuelFill.style.width = `${clamp(fuel, 0, 100).toFixed(1)}%`;
+          if (fuel < 26) {
+            hudFuelFill.style.background = 'linear-gradient(90deg, #ef4444, #f97316)';
+          } else if (kong.fireTimer > 0) {
+            hudFuelFill.style.background = 'linear-gradient(90deg, #ef4444, #f97316, #fde047)';
+          } else {
+            hudFuelFill.style.background = 'linear-gradient(90deg, #f97316, #facc15)';
+          }
+        } else {
+          hudMeterLabel.textContent = 'Time';
+          hudFuelWrap.classList.add('hidden');
+          hudTimer.classList.remove('hidden');
+          hudTimer.textContent = `${Math.max(0, timeLeft).toFixed(1)}s`;
+          hudTimer.style.color = timeLeft <= 10 ? '#ef4444' : '';
+        }
+      }
+
+      function setOverlay(kind) {
+        if (!kind) {
+          overlay.classList.add('opacity-0', 'pointer-events-none');
+          overlay.classList.remove('opacity-100');
+          return;
+        }
+        overlay.classList.remove('opacity-0', 'pointer-events-none');
+        overlay.classList.add('opacity-100');
+        overlayStats.classList.add('hidden');
+        overlayStats.classList.remove('flex');
+        modeToggle.classList.remove('hidden');
+        modeToggle.classList.add('inline-flex');
+
+        if (kind === 'title') {
+          overlayBadge.textContent = 'Retro Arcade Runner';
+          overlayTitle.textContent = 'King Kong Banana';
+          overlaySubtitle.textContent = 'Fly vertically through the looping jungle! Gobble bananas for fiery boosts & points—dodge sneaky avocados or lose points.';
+          btnAction.textContent = 'Start Flying';
+          overlayHint.textContent = 'Move Up/Down: Mouse / Touch Drag / W–S / ↑–↓ · Pause: P · Mute: M';
+        } else if (kind === 'paused') {
+          overlayBadge.textContent = 'Paused';
+          overlayTitle.textContent = 'Catch Your Breath';
+          overlaySubtitle.textContent = 'King Kong is hovering in mid-air waiting for your signal.';
+          modeToggle.classList.add('hidden');
+          modeToggle.classList.remove('inline-flex');
+          btnAction.textContent = 'Resume';
+          overlayHint.textContent = 'Press P or Esc to resume flying';
+        } else if (kind === 'gameover') {
+          overlayBadge.textContent = bestBrokenThisRun ? 'New High Score!' : (mode === 'rush' ? 'Time Up!' : 'Out of Fuel!');
+          overlayTitle.textContent = bestBrokenThisRun ? 'King of the Jungle!' : 'Run Finished';
+          overlaySubtitle.textContent = mode === 'rush'
+            ? '60 seconds of pure banana mayhem complete.'
+            : 'Keep chaining bananas to keep your fire blazing and stay airborne!';
+          finalScore.textContent = score.toLocaleString();
+          finalBest.textContent = bestScores[mode].toLocaleString();
+          finalBananas.textContent = String(bananasEaten);
+          finalAvocados.textContent = String(avocadosEaten);
+          overlayStats.classList.remove('hidden');
+          overlayStats.classList.add('flex');
+          btnAction.textContent = 'Play Again';
+          overlayHint.textContent = 'Press Space or Enter to fly again';
+        }
+        updateModeUI();
+      }
+
+      function addPopup(x, y, text, color, big = false) {
+        popups.push({
+          x, y,
+          vy: big ? -68 : -52,
+          life: big ? 0.95 : 0.78,
+          maxLife: big ? 0.95 : 0.78,
+          text,
+          color,
+          big,
+        });
+      }
+
+      function spawnFireBurst(x, y, count = 22, power = 1) {
+        const colors = ['#fef08a', '#facc15', '#f97316', '#ef4444'];
+        for (let i = 0; i < count; i++) {
+          const ang = rand(-Math.PI * 0.95, Math.PI * 0.95);
+          const spd = rand(80, 290) * power;
+          particles.push({
+            kind: 'fire',
+            x: x + rand(-18, 18),
+            y: y + rand(-18, 18),
+            vx: Math.cos(ang) * spd - 140,
+            vy: Math.sin(ang) * spd - rand(10, 60),
+            r: rand(5, 13) * Math.min(1.4, power),
+            color: colors[Math.floor(Math.random() * colors.length)],
+            life: rand(0.28, 0.58),
+            maxLife: 0.58,
+          });
+        }
+      }
+
+      function spawnAvocadoSplash(x, y) {
+        const colors = ['#84cc16', '#4d7c0f', '#d9f99d', '#713f12'];
+        for (let i = 0; i < 16; i++) {
+          const ang = rand(0, Math.PI * 2);
+          const spd = rand(50, 210);
+          particles.push({
+            kind: 'splat',
+            x, y,
+            vx: Math.cos(ang) * spd - 80,
+            vy: Math.sin(ang) * spd,
+            r: rand(3.5, 8),
+            color: colors[Math.floor(Math.random() * colors.length)],
+            life: rand(0.32, 0.6),
+            maxLife: 0.6,
+          });
+        }
+      }
+
+      function spawnWavePattern() {
+        const xStart = W + 70;
+        const laneTop = CEIL_Y + 46;
+        const laneBot = FLOOR_Y - 46;
+        const diff = Math.min(1, score / 4500);
+        const roll = Math.random();
+
+        if (roll < 0.34) {
+          // Sweeping Banana Arc + sneaky avocado guarding one side
+          const midY = rand(laneTop + 55, laneBot - 55);
+          const amp = rand(42, 95) * (Math.random() < 0.5 ? 1 : -1);
+          const count = 4 + (Math.random() < 0.5 ? 1 : 0);
+          for (let i = 0; i < count; i++) {
+            const frac = i / (count - 1);
+            const y = clamp(midY + Math.sin(frac * Math.PI) * amp, laneTop, laneBot);
+            items.push({
+              x: xStart + i * 68,
+              y,
+              type: 'banana',
+              r: 22,
+              phase: rand(0, Math.PI * 2),
+              rot: rand(-0.25, 0.25),
+            });
+          }
+          // Random avocado offset from the arc
+          const avoY = clamp(midY - amp * 0.7 + rand(-30, 30), laneTop, laneBot);
+          items.push({
+            x: xStart + 135,
+            y: avoY,
+            type: 'avocado',
+            r: 23,
+            phase: rand(0, Math.PI * 2),
+            rot: rand(-0.2, 0.2),
+          });
+        } else if (roll < 0.58) {
+          // Golden Bunch Risk/Reward surrounded by 2 spaced avocados (always passable!)
+          const by = rand(laneTop + 40, laneBot - 40);
+          items.push({
+            x: xStart + 80,
+            y: by,
+            type: 'bunch',
+            r: 28,
+            phase: rand(0, Math.PI * 2),
+            rot: 0,
+          });
+          if (by - 95 >= laneTop) {
+            items.push({ x: xStart + 65, y: by - 96, type: 'avocado', r: 23, phase: rand(0, 6.28), rot: 0 });
+          }
+          if (by + 95 <= laneBot) {
+            items.push({ x: xStart + 95, y: by + 96, type: 'avocado', r: 23, phase: rand(0, 6.28), rot: 0 });
+          }
+        } else if (roll < 0.80) {
+          // Random Avocado Slalom with a banana ribbon weaving through
+          const avoCount = 2 + (diff > 0.35 && Math.random() < 0.6 ? 1 : 0);
+          const safeY = rand(laneTop + 45, laneBot - 45);
+          items.push({
+            x: xStart + 40,
+            y: safeY,
+            type: 'banana',
+            r: 22,
+            phase: rand(0, 6.28),
+            rot: 0,
+          });
+          items.push({
+            x: xStart + 135,
+            y: clamp(safeY + (safeY > H / 2 ? -95 : 95), laneTop, laneBot),
+            type: 'banana',
+            r: 22,
+            phase: rand(0, 6.28),
+            rot: 0,
+          });
+          for (let i = 0; i < avoCount; i++) {
+            let ay = rand(laneTop, laneBot);
+            // Guarantee generous gap from the safe banana
+            if (Math.abs(ay - safeY) < 88) {
+              ay = safeY > H / 2 ? laneTop + rand(0, 50) : laneBot - rand(0, 50);
+            }
+            items.push({
+              x: xStart + i * 115 + rand(0, 35),
+              y: ay,
+              type: 'avocado',
+              r: 23,
+              phase: rand(0, 6.28),
+              rot: rand(-0.25, 0.25),
+            });
+          }
+        } else {
+          // Straight turbo line of bananas + random floating avocado
+          const lineY = rand(laneTop + 20, laneBot - 20);
+          for (let i = 0; i < 3; i++) {
+            items.push({
+              x: xStart + i * 74,
+              y: lineY,
+              type: i === 2 && Math.random() < 0.35 ? 'bunch' : 'banana',
+              r: i === 2 ? 25 : 22,
+              phase: i * 0.6,
+              rot: 0,
+            });
+          }
+          const avoY = lineY > H / 2 ? rand(laneTop, lineY - 95) : rand(lineY + 95, laneBot);
+          items.push({
+            x: xStart + rand(40, 170),
+            y: clamp(avoY, laneTop, laneBot),
+            type: 'avocado',
+            r: 23,
+            phase: rand(0, 6.28),
+            rot: rand(-0.2, 0.2),
+          });
+        }
+        clusterCooldown = rand(0.95, 1.38) - diff * 0.28;
+      }
+
+      function startGame() {
+        unlockAudio();
+        score = 0;
+        bananasEaten = 0;
+        avocadosEaten = 0;
+        combo = 0;
+        bestBrokenThisRun = false;
+        fuel = 100;
+        timeLeft = 60;
+        baseSpeed = 265;
+        boostSpeed = 0;
+        shake = 0;
+        items = [];
+        particles = [];
+        popups = [];
+        kong.y = H / 2;
+        kong.vy = 0;
+        kong.targetY = H / 2;
+        kong.fireTimer = 0;
+        kong.firePower = 0;
+        kong.chompTimer = 0;
+        kong.hurtTimer = 0;
+        spawnTimer = 0.25;
+        clusterCooldown = 0.25;
+        // Pre-populate first tasty banana line right ahead!
+        for (let i = 0; i < 3; i++) {
+          items.push({ x: 470 + i * 86, y: H / 2 + (i - 1) * -28, type: 'banana', r: 22, phase: i * 0.7, rot: 0 });
+        }
+        items.push({ x: 640, y: H / 2 + 108, type: 'avocado', r: 23, phase: 1.2, rot: 0 });
+        state = 'playing';
+        setOverlay(null);
+        updateHud();
+      }
+
+      function endGame() {
+        sfxGameOver();
+        state = 'gameover';
+        if (score > bestScores[mode]) {
+          bestScores[mode] = score;
+          try { localStorage.setItem(BEST_PREFIX + mode, String(score)); } catch (_) {}
+        }
+        setOverlay('gameover');
+        updateHud();
+      }
+
+      function togglePause() {
+        if (state === 'playing') {
+          state = 'paused';
+          setOverlay('paused');
+          updateHud();
+        } else if (state === 'paused') {
+          state = 'playing';
+          setOverlay(null);
+          lastTime = performance.now();
+          updateHud();
+        }
+      }
+
+      // Main update tick
+      function update(dt) {
+        totalTime += dt;
+        shake = Math.max(0, shake - dt * 28);
+        kong.scarfPhase += dt * (11 + boostSpeed * 0.03);
+
+        // Idle animated loop on title screen
+        if (state === 'title') {
+          scrollX += 155 * dt;
+          kong.y = H / 2 + Math.sin(totalTime * 2.2) * 38;
+          kong.vy = Math.cos(totalTime * 2.2) * 80;
+          kong.fireTimer = Math.max(0, (Math.sin(totalTime * 1.1) > 0.35 ? 0.55 : 0));
+          kong.firePower = kong.fireTimer > 0 ? 0.85 : 0;
+          updateWind(dt, 180);
+          return;
+        }
+
+        if (state !== 'playing') return;
+
+        // Progressive world speed + banana boost decay
+        const targetBase = Math.min(435, 265 + score * 0.028);
+        baseSpeed += (targetBase - baseSpeed) * Math.min(1, dt * 1.5);
+        boostSpeed = Math.max(0, boostSpeed - dt * 155);
+        const speed = baseSpeed + boostSpeed;
+        scrollX += speed * dt;
+
+        // Timers
+        if (kong.fireTimer > 0) kong.fireTimer = Math.max(0, kong.fireTimer - dt);
+        else kong.firePower = Math.max(0, kong.firePower - dt * 3.5);
+        if (kong.chompTimer > 0) kong.chompTimer = Math.max(0, kong.chompTimer - dt);
+        if (kong.hurtTimer > 0) kong.hurtTimer = Math.max(0, kong.hurtTimer - dt);
+
+        // Spawn continuous flames while Kong is on fire!
+        if (kong.fireTimer > 0 && Math.random() < Math.min(1, dt * 42)) {
+          const colors = ['#fef08a', '#facc15', '#f97316', '#ef4444'];
+          particles.push({
+            kind: 'fire',
+            x: kong.x - rand(4, 34),
+            y: kong.y + rand(-24, 24),
+            vx: -speed * rand(0.55, 0.95) - rand(40, 110),
+            vy: rand(-55, 25),
+            r: rand(6, 14) * clamp(0.85 + kong.firePower * 0.35, 0.85, 1.5),
+            color: colors[Math.floor(Math.random() * colors.length)],
+            life: rand(0.24, 0.45),
+            maxLife: 0.45,
+          });
+        }
+
+        // Endless fuel or Rush timer
+        if (mode === 'endless') {
+          const drainRate = 5.4 + Math.min(4.8, score / 2000);
+          fuel -= drainRate * dt;
+          if (fuel <= 0) {
+            fuel = 0;
+            updateHud();
+            endGame();
+            return;
+          }
+        } else {
+          timeLeft -= dt;
+          if (timeLeft <= 0) {
+            timeLeft = 0;
+            updateHud();
+            endGame();
+            return;
+          }
+        }
+
+        // Kong vertical motion
+        const keyVel = 460;
+        if (keys.up && !keys.down) {
+          pointerYActive = false;
+          kong.vy = -keyVel;
+          kong.y += kong.vy * dt;
+        } else if (keys.down && !keys.up) {
+          pointerYActive = false;
+          kong.vy = keyVel;
+          kong.y += kong.vy * dt;
+        } else if (pointerYActive) {
+          const dy = kong.targetY - kong.y;
+          kong.vy = clamp(dy * 12, -560, 560);
+          kong.y += kong.vy * dt;
+        } else {
+          kong.vy *= Math.pow(0.0015, dt);
+        }
+        kong.y = clamp(kong.y, CEIL_Y + 30, FLOOR_Y - 30);
+
+        // Wind streaks
+        updateWind(dt, speed);
+
+        // Spawn waves
+        clusterCooldown -= dt;
+        if (clusterCooldown <= 0) spawnWavePattern();
+
+        // Check if Kong is near a banana to open his mouth to chomp!
+        let bananaNear = false;
+
+        // Move & collide items
+        for (let i = items.length - 1; i >= 0; i--) {
+          const it = items[i];
+          it.x -= speed * dt;
+          it.phase += dt * 4.2;
+          const drawY = it.y + Math.sin(it.phase) * 7;
+
+          if (it.x < -70) {
+            items.splice(i, 1);
+            continue;
+          }
+
+          const dx = it.x - (kong.x + 8);
+          const dy = drawY - kong.y;
+          const dist = Math.hypot(dx, dy);
+
+          if ((it.type === 'banana' || it.type === 'bunch') && dx > -10 && dx < 130 && Math.abs(dy) < 62) {
+            bananaNear = true;
+          }
+
+          if (dist <= it.r + 30) {
+            if (it.type === 'banana' || it.type === 'bunch') {
+              const isGolden = it.type === 'bunch';
+              bananasEaten += isGolden ? 3 : 1;
+              combo++;
+              const mult = Math.min(4, 1 + Math.floor(combo / 3));
+              const pts = (isGolden ? 300 : 100) * mult;
+              score += pts;
+
+              // Check new high score moment
+              if (!bestBrokenThisRun && bestScores[mode] > 0 && score > bestScores[mode]) {
+                bestBrokenThisRun = true;
+                sfxNewBest();
+                addPopup(kong.x + 30, kong.y - 68, 'NEW BEST!', '#fde047', true);
+              }
+              if (score > bestScores[mode]) {
+                bestScores[mode] = score;
+                try { localStorage.setItem(BEST_PREFIX + mode, String(score)); } catch (_) {}
+              }
+
+              // Boost + Fire animation!
+              boostSpeed = Math.min(310, boostSpeed + (isGolden ? 210 : 125));
+              kong.fireTimer = Math.min(2.6, Math.max(kong.fireTimer, 0) + (isGolden ? 1.65 : 1.05));
+              kong.firePower = Math.min(2.1, Math.max(kong.firePower, 0.9) + (isGolden ? 0.75 : 0.35));
+              kong.chompTimer = 0.28;
+              kong.hurtTimer = 0;
+              if (mode === 'endless') {
+                fuel = Math.min(100, fuel + (isGolden ? 34 : 18));
+              }
+
+              shake = Math.max(shake, isGolden ? 7.5 : 4.2);
+              sfxBanana(combo, isGolden);
+              spawnFireBurst(kong.x, kong.y, isGolden ? 32 : 20, isGolden ? 1.35 : 1.0);
+              addPopup(
+                it.x, drawY - 12,
+                isGolden ? `+${pts} INFERNO!` : `+${pts} BOOST!`,
+                isGolden ? '#fef08a' : '#facc15',
+                isGolden || mult >= 2
+              );
+            } else {
+              // Avocado eaten: reduces points!
+              avocadosEaten++;
+              combo = 0;
+              const penalty = 75;
+              score = Math.max(0, score - penalty);
+              boostSpeed = Math.max(0, boostSpeed - 120);
+              kong.fireTimer = Math.max(0, kong.fireTimer - 0.8);
+              kong.hurtTimer = 0.45;
+              kong.chompTimer = 0.2;
+              if (mode === 'endless') {
+                fuel = Math.max(0, fuel - 8);
+              }
+              shake = Math.max(shake, 8);
+              sfxAvocado();
+              spawnAvocadoSplash(it.x, drawY);
+              addPopup(it.x, drawY - 12, `-${penalty} YUCK!`, '#a3e635', true);
+            }
+            items.splice(i, 1);
+          }
+        }
+
+        if (bananaNear) kong.chompTimer = Math.max(kong.chompTimer, 0.08);
+
+        // Update particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          if (p.kind === 'fire') {
+            p.vy -= 40 * dt;
+            p.r *= Math.pow(0.25, dt);
+          } else {
+            p.vy += 320 * dt;
+          }
+          p.life -= dt;
+          if (p.life <= 0) particles.splice(i, 1);
+        }
+
+        // Update popups
+        for (let i = popups.length - 1; i >= 0; i--) {
+          const pop = popups[i];
+          pop.y += pop.vy * dt;
+          pop.vy *= 0.94;
+          pop.life -= dt;
+          if (pop.life <= 0) popups.splice(i, 1);
+        }
+
+        updateHud();
+      }
+
+      function updateWind(dt, speed) {
+        for (const w of windLines) {
+          w.x -= speed * w.spd * dt * (boostSpeed > 40 ? 1.55 : 0.7);
+          if (w.x + w.len < 0) {
+            w.x = W + rand(20, 180);
+            w.y = rand(CEIL_Y, FLOOR_Y);
+            w.len = rand(40, 140);
+          }
+        }
+      }
+
+      // Drawing helpers
+      function drawSkyAndParallax() {
+        // Golden sunset retro cartoon sky
+        const sky = ctx.createLinearGradient(0, 0, 0, H);
+        sky.addColorStop(0, '#1e3a5f');
+        sky.addColorStop(0.32, '#2d6a87');
+        sky.addColorStop(0.65, '#f59e0b');
+        sky.addColorStop(0.88, '#fb923c');
+        sky.addColorStop(1, '#7c2d12');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, W, H);
+
+        // Retro striped glowing sun
+        const sunX = 720;
+        const sunY = 175;
+        const sunR = 88;
+        ctx.save();
+        const halo = ctx.createRadialGradient(sunX, sunY, sunR * 0.4, sunX, sunY, sunR * 2.1);
+        halo.addColorStop(0, 'rgba(254, 240, 138, 0.55)');
+        halo.addColorStop(1, 'rgba(251, 146, 60, 0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(sunX, sunY, sunR * 2.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        const sunGrad = ctx.createLinearGradient(sunX, sunY - sunR, sunX, sunY + sunR);
+        sunGrad.addColorStop(0, '#fef9c3');
+        sunGrad.addColorStop(0.6, '#fde047');
+        sunGrad.addColorStop(1, '#f97316');
+        ctx.fillStyle = sunGrad;
+        ctx.beginPath();
+        ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2);
+        ctx.fill();
+        // Classic retro horizontal sun cuts
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.45)';
+        for (let i = 0; i < 4; i++) {
+          ctx.fillRect(sunX - sunR, sunY + 18 + i * 16, sunR * 2, 4 + i * 1.4);
+        }
+        ctx.restore();
+
+        // Layer 1: Puffy cartoon clouds (slow loop)
+        const cloudOff = (scrollX * 0.12) % W;
+        for (let copy = 0; copy < 2; copy++) {
+          for (const c of CLOUDS) {
+            const cx = c.x - cloudOff + copy * W;
+            if (cx < -140 || cx > W + 140) continue;
+            ctx.save();
+            ctx.translate(cx, c.y);
+            ctx.scale(c.s, c.s);
+            ctx.fillStyle = 'rgba(254, 249, 195, 0.72)';
+            ctx.beginPath();
+            ctx.arc(0, 0, 22, 0, Math.PI * 2);
+            ctx.arc(24, -8, 28, 0, Math.PI * 2);
+            ctx.arc(54, -2, 22, 0, Math.PI * 2);
+            ctx.arc(28, 10, 24, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+
+        // Layer 2: Far jungle mountains (rolling sine loop)
+        const mtnOff = (scrollX * 0.22) % 480;
+        ctx.fillStyle = '#334155';
+        ctx.beginPath();
+        ctx.moveTo(0, H);
+        for (let x = -20; x <= W + 20; x += 20) {
+          const wx = x + mtnOff;
+          const my = 352 - Math.abs(Math.sin(wx * Math.PI / 480)) * 78 - Math.sin(wx * Math.PI / 240) * 26;
+          ctx.lineTo(x, my);
+        }
+        ctx.lineTo(W, H);
+        ctx.closePath();
+        ctx.fill();
+
+        // Layer 3: Iconic Retro Skyline (a playful nod to classic King Kong!)
+        const cityOff = (scrollX * 0.4) % W;
+        for (let copy = 0; copy < 2; copy++) {
+          for (const b of CITY_BLOCKS) {
+            const bx = b.x - cityOff + copy * W;
+            if (bx + b.w < -20 || bx > W + 20) continue;
+            const by = FLOOR_Y - b.h + 10;
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(bx, by, b.w, b.h + 30);
+            if (b.spire) {
+              ctx.beginPath();
+              ctx.moveTo(bx + b.w * 0.25, by);
+              ctx.lineTo(bx + b.w * 0.5, by - 46);
+              ctx.lineTo(bx + b.w * 0.75, by);
+              ctx.closePath();
+              ctx.fill();
+              ctx.fillRect(bx + b.w / 2 - 2, by - 68, 4, 24);
+            }
+            // Warm glowing tiny windows
+            ctx.fillStyle = 'rgba(253, 224, 71, 0.42)';
+            for (let wy = by + 16; wy < FLOOR_Y - 12; wy += 18) {
+              for (let wx = bx + 9; wx < bx + b.w - 11; wx += 14) {
+                if (((Math.floor(b.x + wx + wy) * 13) % 5) < 2) {
+                  ctx.fillRect(wx, wy, 7, 9);
+                }
+              }
+            }
+          }
+        }
+
+        // Layer 4: Foreground Jungle Canopy & Palm Trees (fast loop!)
+        const palmOff = (scrollX * 0.85) % W;
+        for (let copy = 0; copy < 2; copy++) {
+          for (const p of PALMS) {
+            const px = p.x - palmOff + copy * W;
+            if (px < -100 || px > W + 100) continue;
+            const topX = px + p.lean;
+            const topY = FLOOR_Y - p.h + 24;
+            // Trunk
+            ctx.strokeStyle = '#3f2e1f';
+            ctx.lineWidth = 11;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(px, FLOOR_Y + 12);
+            ctx.quadraticCurveTo(px + p.lean * 0.35, FLOOR_Y - p.h * 0.5, topX, topY);
+            ctx.stroke();
+            // Fronds
+            ctx.fillStyle = '#14532d';
+            for (let f = -2; f <= 2; f++) {
+              ctx.save();
+              ctx.translate(topX, topY);
+              ctx.rotate(f * 0.55 + Math.sin(totalTime * 2 + p.x) * 0.06);
+              ctx.beginPath();
+              ctx.moveTo(0, 0);
+              ctx.quadraticCurveTo(22, -16, 48, 8);
+              ctx.quadraticCurveTo(20, 4, 0, 4);
+              ctx.closePath();
+              ctx.fill();
+              ctx.restore();
+            }
+          }
+        }
+
+        // Rolling jungle floor bushes
+        const bushOff = (scrollX * 1.0) % 120;
+        ctx.fillStyle = '#15803d';
+        ctx.beginPath();
+        ctx.moveTo(0, H);
+        for (let x = -60; x <= W + 120; x += 60) {
+          ctx.arc(x - bushOff + 30, FLOOR_Y + 18, 38, Math.PI, 0);
+        }
+        ctx.lineTo(W, H);
+        ctx.closePath();
+        ctx.fill();
+        // Top highlight strip
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(0, FLOOR_Y + 26, W, 12);
+        ctx.fillStyle = '#14532d';
+        ctx.fillRect(0, FLOOR_Y + 34, W, H - FLOOR_Y);
+
+        // Top subtle jungle vine border
+        ctx.fillStyle = 'rgba(20, 83, 45, 0.58)';
+        ctx.fillRect(0, 0, W, 14);
+        const vineOff = (scrollX * 0.65) % 90;
+        ctx.strokeStyle = 'rgba(22, 101, 52, 0.72)';
+        ctx.lineWidth = 3;
+        for (let x = -90; x <= W + 90; x += 90) {
+          ctx.beginPath();
+          ctx.moveTo(x - vineOff, 10);
+          ctx.quadraticCurveTo(x - vineOff + 45, 28, x - vineOff + 90, 10);
+          ctx.stroke();
+        }
+      }
+
+      function drawWindLines() {
+        const boostAlpha = boostSpeed > 25 ? 1.55 : 0.75;
+        ctx.save();
+        ctx.strokeStyle = boostSpeed > 60 ? '#fef08a' : '#ffffff';
+        ctx.lineCap = 'round';
+        for (const w of windLines) {
+          ctx.globalAlpha = Math.min(0.65, w.alpha * boostAlpha);
+          ctx.lineWidth = boostSpeed > 60 ? 2.6 : 1.5;
+          ctx.beginPath();
+          ctx.moveTo(w.x, w.y);
+          ctx.lineTo(w.x + w.len, w.y);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawBanana(x, y, rot, isGolden, phase) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rot + Math.sin(phase * 0.9) * 0.08);
+        const sc = isGolden ? 1.18 : 1.0;
+        ctx.scale(sc, sc);
+
+        // Warm pulsing halo
+        ctx.save();
+        ctx.fillStyle = isGolden ? 'rgba(249, 115, 22, 0.34)' : 'rgba(250, 204, 21, 0.25)';
+        ctx.beginPath();
+        ctx.arc(0, 0, isGolden ? 30 + Math.sin(phase * 2) * 3 : 24 + Math.sin(phase * 2) * 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        const count = isGolden ? 3 : 1;
+        for (let b = 0; b < count; b++) {
+          ctx.save();
+          if (isGolden) {
+            ctx.translate((b - 1) * 9, Math.abs(b - 1) * 3);
+            ctx.rotate((b - 1) * 0.26);
+          }
+          // Crescent cartoon banana
+          ctx.fillStyle = isGolden ? '#fbbf24' : '#facc15';
+          ctx.strokeStyle = '#1c1917';
+          ctx.lineWidth = 3;
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          ctx.moveTo(-14, -14);
+          ctx.quadraticCurveTo(18, -4, 15, 17);
+          ctx.quadraticCurveTo(2, 12, -10, -2);
+          ctx.quadraticCurveTo(-18, -9, -14, -14);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Gloss highlight
+          ctx.strokeStyle = '#fef9c3';
+          ctx.lineWidth = 2.6;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(-7, -8);
+          ctx.quadraticCurveTo(8, 0, 9, 10);
+          ctx.stroke();
+
+          // Brown stem tips
+          ctx.fillStyle = '#713f12';
+          ctx.beginPath();
+          ctx.arc(-14, -14, 3.2, 0, Math.PI * 2);
+          ctx.arc(15, 17, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Little golden sparkle star on bunch
+        if (isGolden) {
+          ctx.fillStyle = '#ffffff';
+          const sp = 0.8 + Math.sin(totalTime * 10) * 0.25;
+          ctx.save();
+          ctx.translate(-12, -18);
+          ctx.scale(sp, sp);
+          ctx.beginPath();
+          for (let i = 0; i < 8; i++) {
+            const ang = (i * Math.PI) / 4;
+            const r = i % 2 === 0 ? 7 : 2.5;
+            if (i === 0) ctx.moveTo(Math.cos(ang) * r, Math.sin(ang) * r);
+            else ctx.lineTo(Math.cos(ang) * r, Math.sin(ang) * r);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+
+      function drawAvocado(x, y, rot, phase) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rot + Math.sin(phase * 1.1) * 0.1);
+
+        // Subtle sour warning ring
+        ctx.fillStyle = 'rgba(132, 204, 22, 0.20)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 27 + Math.sin(phase * 2) * 2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Dark green outer skin
+        ctx.fillStyle = '#365314';
+        ctx.strokeStyle = '#1c1917';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(0, -21);
+        ctx.bezierCurveTo(14, -20, 20, -2, 18, 11);
+        ctx.bezierCurveTo(16, 22, -16, 22, -18, 11);
+        ctx.bezierCurveTo(-20, -2, -14, -20, 0, -21);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Creamy lime inner flesh
+        ctx.fillStyle = '#bef264';
+        ctx.beginPath();
+        ctx.moveTo(0, -16);
+        ctx.bezierCurveTo(10, -15, 14, -1, 13, 9);
+        ctx.bezierCurveTo(11, 17, -11, 17, -13, 9);
+        ctx.bezierCurveTo(-14, -1, -10, -15, 0, -16);
+        ctx.closePath();
+        ctx.fill();
+
+        // Big shiny brown pit
+        ctx.fillStyle = '#78350f';
+        ctx.strokeStyle = '#451a03';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 6, 8.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#b45309';
+        ctx.beginPath();
+        ctx.arc(-2.5, 3.5, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Cheeky grumpy cartoon eyebrows on avocado!
+        ctx.strokeStyle = '#1c1917';
+        ctx.lineWidth = 2.4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-7, -9);
+        ctx.lineTo(-2, -6);
+        ctx.moveTo(7, -9);
+        ctx.lineTo(2, -6);
+        ctx.stroke();
+        ctx.fillStyle = '#1c1917';
+        ctx.beginPath();
+        ctx.arc(-4.5, -4, 1.6, 0, Math.PI * 2);
+        ctx.arc(4.5, -4, 1.6, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      // Draw retro cartoon flying flames wrapping around King Kong!
+      function drawKongFlames(power, backPass) {
+        const flick = totalTime * 26;
+        const scale = 0.85 + power * 0.42;
+        ctx.save();
+        if (backPass) {
+          // Outer blazing comet aura streaming behind Kong
+          const layers = [
+            { col: '#ef4444', len: 105 * scale, w: 46 * scale, off: 0 },
+            { col: '#f97316', len: 84 * scale,  w: 36 * scale, off: 1.7 },
+            { col: '#facc15', len: 62 * scale,  w: 25 * scale, off: 3.1 },
+            { col: '#fef9c3', len: 38 * scale,  w: 15 * scale, off: 4.5 },
+          ];
+          for (const L of layers) {
+            ctx.fillStyle = L.col;
+            ctx.beginPath();
+            const wobble1 = Math.sin(flick + L.off) * 9;
+            const wobble2 = Math.cos(flick * 1.3 + L.off) * 11;
+            const tailX = -L.len - Math.abs(wobble1) * 1.4;
+            ctx.moveTo(16, -L.w * 0.55);
+            ctx.quadraticCurveTo(-24, -L.w * 0.95 + wobble1 * 0.4, tailX, wobble2);
+            ctx.quadraticCurveTo(-24, L.w * 0.95 + wobble1 * 0.4, 16, L.w * 0.55);
+            ctx.quadraticCurveTo(38, 0, 16, -L.w * 0.55);
+            ctx.closePath();
+            ctx.fill();
+          }
+        } else {
+          // Foreground fiery tongues licking right across Kong's shoulders & legs!
+          const tongues = [
+            { x: -12, y: -26, sz: 15 },
+            { x: 14,  y: -22, sz: 13 },
+            { x: -18, y: 24,  sz: 14 },
+            { x: 8,   y: 26,  sz: 12 },
+          ];
+          for (let i = 0; i < tongues.length; i++) {
+            const tg = tongues[i];
+            const h = tg.sz * scale * (0.8 + 0.35 * Math.sin(flick + i * 2.1));
+            ctx.save();
+            ctx.translate(tg.x, tg.y);
+            ctx.rotate(-Math.PI * 0.42 + Math.sin(flick + i) * 0.2);
+            ctx.fillStyle = i % 2 === 0 ? '#f97316' : '#ef4444';
+            ctx.beginPath();
+            ctx.moveTo(0, -h * 0.42);
+            ctx.quadraticCurveTo(-h * 0.85, -h * 0.15, -h * 1.35, 0);
+            ctx.quadraticCurveTo(-h * 0.85, h * 0.15, 0, h * 0.42);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = '#fef08a';
+            ctx.beginPath();
+            ctx.moveTo(-2, -h * 0.2);
+            ctx.quadraticCurveTo(-h * 0.45, 0, -h * 0.82, 0);
+            ctx.quadraticCurveTo(-h * 0.45, h * 0.1, -2, h * 0.2);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+        ctx.restore();
+      }
+
+      // Retro Cartoon King Kong flying horizontally (facing right)
+      function drawKong() {
+        const tilt = clamp(kong.vy * 0.00075, -0.34, 0.34);
+        const onFire = kong.fireTimer > 0;
+        const hurt = kong.hurtTimer > 0;
+
+        ctx.save();
+        ctx.translate(kong.x, kong.y);
+        ctx.rotate(tilt);
+
+        // Soft glowing aura when energized by banana fire!
+        if (onFire) {
+          const glow = ctx.createRadialGradient(0, 0, 10, 0, 0, 68 + kong.firePower * 18);
+          glow.addColorStop(0, 'rgba(254, 240, 138, 0.65)');
+          glow.addColorStop(0.5, 'rgba(249, 115, 22, 0.35)');
+          glow.addColorStop(1, 'rgba(239, 68, 68, 0)');
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(0, 0, 68 + kong.firePower * 18, 0, Math.PI * 2);
+          ctx.fill();
+          drawKongFlames(kong.firePower, true);
+        }
+
+        // Flowing retro red hero scarf/cape
+        ctx.save();
+        ctx.fillStyle = '#dc2626';
+        ctx.strokeStyle = '#1c1917';
+        ctx.lineWidth = 2.6;
+        const sw = Math.sin(kong.scarfPhase) * 8;
+        ctx.beginPath();
+        ctx.moveTo(4, -10);
+        ctx.quadraticCurveTo(-24, -18 + sw, -52, -8 + sw * 1.2);
+        ctx.lineTo(-46, 5 + sw * 0.8);
+        ctx.quadraticCurveTo(-22, -4 + sw * 0.5, 4, 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // Back arm (superman flying pose)
+        const fur = hurt ? '#4d7c0f' : '#3e2723';
+        const furLight = hurt ? '#84cc16' : '#6d4c41';
+        const skin = hurt ? '#d9f99d' : '#d7a86e';
+
+        ctx.fillStyle = fur;
+        ctx.strokeStyle = '#1c1917';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(14, -22, 34, 13, 7);
+        ctx.fill();
+        ctx.stroke();
+
+        // Flying legs behind
+        const legKick = Math.sin(totalTime * 15) * 4;
+        ctx.fillStyle = fur;
+        ctx.beginPath();
+        ctx.roundRect(-42, 4 + legKick * 0.4, 28, 13, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.roundRect(-40, -10 - legKick * 0.4, 26, 13, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        // Chunky gorilla torso
+        ctx.fillStyle = fur;
+        ctx.beginPath();
+        ctx.ellipse(-4, 2, 27, 22, -0.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Shaggy shoulder tufts
+        ctx.fillStyle = furLight;
+        ctx.beginPath();
+        ctx.arc(-14, -14, 9, 0, Math.PI * 2);
+        ctx.arc(-22, -4, 8, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Retro tan chest plate
+        ctx.fillStyle = skin;
+        ctx.beginPath();
+        ctx.ellipse(6, 7, 13, 12, 0.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Front punching arm reaching forward!
+        ctx.fillStyle = fur;
+        ctx.beginPath();
+        ctx.roundRect(12, 8, 36, 15, 7);
+        ctx.fill();
+        ctx.stroke();
+        // Big retro fist
+        ctx.fillStyle = skin;
+        ctx.beginPath();
+        ctx.arc(48, 15, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Big expressive King Kong head
+        ctx.save();
+        ctx.translate(18, -11);
+
+        // Ear
+        ctx.fillStyle = skin;
+        ctx.strokeStyle = '#1c1917';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(-12, -1, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Head shape (retro pointy gorilla crown)
+        ctx.fillStyle = fur;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-14, -4);
+        ctx.quadraticCurveTo(-8, -24, 6, -19);
+        ctx.quadraticCurveTo(22, -14, 22, 4);
+        ctx.quadraticCurveTo(18, 18, -2, 16);
+        ctx.quadraticCurveTo(-18, 14, -14, -4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Expressive muzzle
+        ctx.fillStyle = skin;
+        ctx.beginPath();
+        ctx.ellipse(12, 6, 13, 11, 0.05, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Eyes (fiery glowing when boosting, swirly/squinting when hurt!)
+        if (hurt) {
+          ctx.strokeStyle = '#1c1917';
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(4, -8); ctx.lineTo(10, -2);
+          ctx.moveTo(10, -8); ctx.lineTo(4, -2);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = onFire ? '#fef08a' : '#ffffff';
+          ctx.strokeStyle = '#1c1917';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.ellipse(7, -5, 5.2, 6, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = onFire ? '#ef4444' : '#1c1917';
+          ctx.beginPath();
+          ctx.arc(8.8, -5, 2.7, 0, Math.PI * 2);
+          ctx.fill();
+          // Bold retro brow ridge
+          ctx.strokeStyle = '#1c1917';
+          ctx.lineWidth = 3.2;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(1, -11);
+          ctx.lineTo(14, -9);
+          ctx.stroke();
+        }
+
+        // Nose nostril
+        ctx.fillStyle = '#3e2723';
+        ctx.beginPath();
+        ctx.ellipse(19, 1, 2.6, 2, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Mouth: huge grin / chomp when eating banana / yuck wobble on avocado!
+        if (hurt) {
+          ctx.strokeStyle = '#1c1917';
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(6, 11);
+          ctx.quadraticCurveTo(10, 8, 14, 11);
+          ctx.quadraticCurveTo(18, 14, 21, 10);
+          ctx.stroke();
+        } else if (kong.chompTimer > 0) {
+          ctx.fillStyle = '#7f1d1d';
+          ctx.strokeStyle = '#1c1917';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.arc(14, 10, 7.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          // Little cartoon fangs
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(10, 4, 4, 4);
+          ctx.fillRect(15, 4, 4, 4);
+        } else {
+          ctx.strokeStyle = '#1c1917';
+          ctx.lineWidth = 2.6;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(6, 10);
+          ctx.quadraticCurveTo(14, 14, 22, 8);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Foreground fiery tongues licking across Kong when eating a banana!
+        if (onFire) {
+          drawKongFlames(kong.firePower, false);
+        }
+
+        ctx.restore();
+      }
+
+      function render() {
+        resizeCanvas();
+        const sx = canvas.width / W;
+        const sy = canvas.height / H;
+
+        ctx.save();
+        ctx.scale(sx, sy);
+
+        if (shake > 0.2) {
+          ctx.translate(rand(-shake, shake), rand(-shake, shake));
+        }
+
+        drawSkyAndParallax();
+        drawWindLines();
+
+        // Draw collectibles & avocados
+        for (const it of items) {
+          const drawY = it.y + Math.sin(it.phase) * 7;
+          if (it.type === 'banana') drawBanana(it.x, drawY, it.rot, false, it.phase);
+          else if (it.type === 'bunch') drawBanana(it.x, drawY, it.rot, true, it.phase);
+          else drawAvocado(it.x, drawY, it.rot, it.phase);
+        }
+
+        // Fire & splat particles
+        for (const p of particles) {
+          const alpha = clamp(p.life / p.maxLife, 0, 1);
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, Math.max(0.5, p.r), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        drawKong();
+
+        // Comic floating popups
+        for (const pop of popups) {
+          const alpha = clamp(pop.life / pop.maxLife, 0, 1);
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.font = pop.big
+            ? '900 20px ui-sans-serif, system-ui, sans-serif'
+            : '800 16px ui-sans-serif, system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = '#1c1917';
+          ctx.strokeText(pop.text, pop.x, pop.y);
+          ctx.fillStyle = pop.color;
+          ctx.fillText(pop.text, pop.x, pop.y);
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+
+      // Input handlers
+      function mapPointerY(clientY) {
+        const rect = canvas.getBoundingClientRect();
+        return clamp(((clientY - rect.top) / rect.height) * H, CEIL_Y + 30, FLOOR_Y - 30);
+      }
+      canvas.addEventListener('pointermove', (e) => {
+        if (state !== 'playing') return;
+        pointerYActive = true;
+        kong.targetY = mapPointerY(e.clientY);
+      });
+      canvas.addEventListener('pointerdown', (e) => {
+        unlockAudio();
+        if (state !== 'playing') return;
+        pointerYActive = true;
+        kong.targetY = mapPointerY(e.clientY);
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (['ArrowUp', 'ArrowDown', ' ', 'Space'].includes(e.key)) e.preventDefault();
+        const k = e.key.toLowerCase();
+        if (e.key === 'ArrowUp' || k === 'w') keys.up = true;
+        if (e.key === 'ArrowDown' || k === 's') keys.down = true;
+        if (k === 'm') {
+          muted = !muted;
+          try { localStorage.setItem(MUTE_KEY, muted ? '1' : '0'); } catch (_) {}
+          updateHud();
+        }
+        if (k === 'p' || e.key === 'Escape') {
+          if (state === 'playing' || state === 'paused') togglePause();
+        }
+        if (e.key === ' ' || e.key === 'Enter') {
+          unlockAudio();
+          if (state === 'title' || state === 'gameover') startGame();
+          else if (state === 'paused') togglePause();
+        }
+      });
+      window.addEventListener('keyup', (e) => {
+        const k = e.key.toLowerCase();
+        if (e.key === 'ArrowUp' || k === 'w') keys.up = false;
+        if (e.key === 'ArrowDown' || k === 's') keys.down = false;
+      });
+
+      modeBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          mode = btn.dataset.mode;
+          updateModeUI();
+          updateHud();
+        });
+      });
+
+      btnAction.addEventListener('click', () => {
+        unlockAudio();
+        if (state === 'paused') togglePause();
+        else startGame();
+      });
+      btnPause.addEventListener('click', () => {
+        unlockAudio();
+        if (state === 'playing' || state === 'paused') togglePause();
+      });
+      btnMute.addEventListener('click', () => {
+        muted = !muted;
+        try { localStorage.setItem(MUTE_KEY, muted ? '1' : '0'); } catch (_) {}
+        if (!muted) unlockAudio();
+        updateHud();
+      });
+
+      // Main animation loop
+      function loop(now) {
+        if (!lastTime) lastTime = now;
+        const dt = Math.min((now - lastTime) / 1000, 0.05);
+        lastTime = now;
+        update(dt);
+        render();
+        requestAnimationFrame(loop);
+      }
+
+      setOverlay('title');
+      updateHud();
+      render();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
